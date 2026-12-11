@@ -27,12 +27,12 @@ def save_signal(samples: list[tuple[float, float, float, float]], path: Path) ->
         writer.writerows(samples)
 
 
-def save_session(rows: list[tuple[float, float, str]], path: Path) -> None:
-    """Write (timestamp_s, bpm, method) rows to a CSV file."""
+def save_session(rows: list[tuple[float, float, float, str]], path: Path) -> None:
+    """Write (timestamp_s, bpm, snr_db, method) rows to a CSV file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["timestamp_s", "bpm", "method"])
+        writer.writerow(["timestamp_s", "bpm", "snr_db", "method"])
         writer.writerows(rows)
 
 

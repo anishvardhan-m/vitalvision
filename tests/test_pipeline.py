@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 
@@ -24,13 +26,26 @@ def test_returns_none_before_the_buffer_fills_up():
 
 @pytest.mark.parametrize("method", ["green", "chrom", "pos"])
 def test_recovers_known_bpm_once_the_buffer_is_full(method):
-    fs_hz = 30.0
-    t, rgb = _synthetic_rgb(true_bpm=85.0, fs_hz=fs_hz, duration_s=10.0)
+    t, rgb = _synthetic_rgb(true_bpm=85.0, fs_hz=30.0, duration_s=10.0)
 
-    bpm = estimate_bpm_from_buffer(t, rgb, method=method, fs_hz=fs_hz)
+    estimate = estimate_bpm_from_buffer(t, rgb, method=method, fs_hz=30.0)
 
-    assert bpm is not None
-    assert bpm == pytest.approx(85.0, abs=3.0)
+    assert estimate is not None
+    assert estimate.bpm == pytest.approx(85.0, abs=2.0)
+    assert math.isfinite(estimate.snr_db) and estimate.snr_db > 0.0
+
+
+def test_handles_irregular_frame_timing():
+    # Real webcams drop and jitter frames; the buffer is resampled before analysis.
+    rng = np.random.default_rng(3)
+    t = np.cumsum(rng.uniform(0.025, 0.045, 300))
+    pulse = np.sin(2 * np.pi * (72.0 / 60.0) * t)
+    rgb = np.column_stack([150 + pulse, 120 + 2 * pulse, 100 + 0.5 * pulse])
+
+    estimate = estimate_bpm_from_buffer(t, rgb, method="pos")
+
+    assert estimate is not None
+    assert estimate.bpm == pytest.approx(72.0, abs=2.0)
 
 
 def test_min_samples_for_window_scales_with_window_and_rate():
