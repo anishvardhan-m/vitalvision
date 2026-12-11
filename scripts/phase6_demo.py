@@ -26,7 +26,7 @@ from vitalvision.face import (
     roi_mean_rgb,
 )
 from vitalvision.io import save_session
-from vitalvision.pipeline import REFRESH_S, WINDOW_S, estimate_bpm_from_buffer
+from vitalvision.pipeline import REFRESH_S, WINDOW_S, Estimate, estimate_bpm_from_buffer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = REPO_ROOT / "models" / "face_landmarker.task"
@@ -61,13 +61,18 @@ def draw_roi(frame, polygon) -> None:
     cv2.polylines(frame, [polygon], isClosed=True, color=ROI_COLOR, thickness=2)
 
 
-def draw_overlay(frame, fps: float, face_found: bool, bpm: float | None, method: str) -> None:
+def draw_overlay(
+    frame, fps: float, face_found: bool, estimate: Estimate | None, method: str
+) -> None:
     """Draw FPS, face status, the active method and the current BPM estimate."""
     if face_found:
         status, status_color = "Face detected", ROI_COLOR
     else:
         status, status_color = "No face", NO_FACE_COLOR
-    bpm_text = f"BPM: {bpm:.0f} ({method})" if bpm else f"BPM: -- ({method})"
+    if estimate is None:
+        bpm_text = f"BPM: -- ({method})"
+    else:
+        bpm_text = f"BPM: {estimate.bpm:.0f} ({method}, SNR {estimate.snr_db:+.1f} dB)"
     lines = [
         (f"FPS: {fps:.1f}", TEXT_COLOR),
         (status, status_color),
@@ -115,12 +120,12 @@ def main() -> None:
     last_good_read = time.monotonic()
     start_time = time.monotonic()
     last_bpm_update = 0.0
-    current_bpm: float | None = None
+    current: Estimate | None = None
 
     buffer_timestamps: deque[float] = deque()
     buffer_rgb: deque[tuple[float, float, float]] = deque()
     bpm_history: deque[float] = deque(maxlen=BPM_HISTORY_MAXLEN)
-    session_rows: list[tuple[float, float, str]] = []
+    session_rows: list[tuple[float, float, float, str]] = []
 
     try:
         while True:
@@ -158,19 +163,19 @@ def main() -> None:
                 buffer_rgb.popleft()
 
             if elapsed - last_bpm_update >= REFRESH_S and len(buffer_timestamps) > 1:
-                bpm = estimate_bpm_from_buffer(
+                estimate = estimate_bpm_from_buffer(
                     np.array(buffer_timestamps), np.array(buffer_rgb), method=method
                 )
-                if bpm is not None:
-                    current_bpm = bpm
-                    bpm_history.append(bpm)
-                    session_rows.append((elapsed, bpm, method))
+                if estimate is not None:
+                    current = estimate
+                    bpm_history.append(estimate.bpm)
+                    session_rows.append((elapsed, estimate.bpm, estimate.snr_db, method))
                 last_bpm_update = elapsed
 
             fps = smooth_fps(fps, now - last_frame_time)
             last_frame_time = now
 
-            draw_overlay(frame, fps, landmarks is not None, current_bpm, method)
+            draw_overlay(frame, fps, landmarks is not None, current, method)
             draw_sparkline(frame, bpm_history)
             cv2.imshow(WINDOW_NAME, frame)
 
@@ -184,7 +189,7 @@ def main() -> None:
                 if new_method != method:
                     method = new_method
                     bpm_history.clear()
-                    current_bpm = None
+                    current = None
     finally:
         cap.release()
         landmarker.close()

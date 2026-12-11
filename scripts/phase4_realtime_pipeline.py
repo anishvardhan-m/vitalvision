@@ -24,7 +24,7 @@ from vitalvision.face import (
     open_camera,
     roi_mean_rgb,
 )
-from vitalvision.pipeline import REFRESH_S, WINDOW_S, estimate_bpm_from_buffer
+from vitalvision.pipeline import REFRESH_S, WINDOW_S, Estimate, estimate_bpm_from_buffer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = REPO_ROOT / "models" / "face_landmarker.task"
@@ -52,13 +52,16 @@ def draw_roi(frame, polygon) -> None:
     cv2.polylines(frame, [polygon], isClosed=True, color=ROI_COLOR, thickness=2)
 
 
-def draw_overlay(frame, fps: float, face_found: bool, bpm: float | None) -> None:
+def draw_overlay(frame, fps: float, face_found: bool, estimate: Estimate | None) -> None:
     """Draw FPS, face status and the current BPM estimate in the top-left corner."""
     if face_found:
         status, status_color = "Face detected", ROI_COLOR
     else:
         status, status_color = "No face", NO_FACE_COLOR
-    bpm_text = f"BPM: {bpm:.0f}" if bpm else "BPM: --"
+    if estimate is None:
+        bpm_text = "BPM: --"
+    else:
+        bpm_text = f"BPM: {estimate.bpm:.0f}  (SNR {estimate.snr_db:+.1f} dB)"
     lines = [
         (f"FPS: {fps:.1f}", TEXT_COLOR),
         (status, status_color),
@@ -89,7 +92,7 @@ def main() -> None:
     last_good_read = time.monotonic()
     start_time = time.monotonic()
     last_bpm_update = 0.0
-    current_bpm: float | None = None
+    current: Estimate | None = None
 
     buffer_timestamps: deque[float] = deque()
     buffer_rgb: deque[tuple[float, float, float]] = deque()
@@ -130,17 +133,17 @@ def main() -> None:
                 buffer_rgb.popleft()
 
             if elapsed - last_bpm_update >= REFRESH_S and len(buffer_timestamps) > 1:
-                bpm = estimate_bpm_from_buffer(
+                estimate = estimate_bpm_from_buffer(
                     np.array(buffer_timestamps), np.array(buffer_rgb), method=METHOD
                 )
-                if bpm is not None:
-                    current_bpm = bpm
+                if estimate is not None:
+                    current = estimate
                 last_bpm_update = elapsed
 
             fps = smooth_fps(fps, now - last_frame_time)
             last_frame_time = now
 
-            draw_overlay(frame, fps, landmarks is not None, current_bpm)
+            draw_overlay(frame, fps, landmarks is not None, current)
             cv2.imshow(WINDOW_NAME, frame)
 
             key = cv2.waitKey(1) & 0xFF
