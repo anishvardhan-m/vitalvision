@@ -654,3 +654,18 @@ a:focus-visible {
   border-radius: 12px;
   font-size: 12px;
 }
+.diagnostics {
+  margin-top: 12px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+#diagnose {
+  color: var(--mint);
+  font-size: 13px;
+}
+#diagnose[hidden] {
+  display: none;
+}
+.diagnostics {
+  min-height: 22px;
+}

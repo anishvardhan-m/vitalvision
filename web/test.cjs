@@ -119,3 +119,18 @@ assert.equal(
   "split",
 );
 console.log("Extended-window regression passed");
+const { trackPatch } = require("./dist/pulse.js");
+function patch(dx, dy, light) {
+  const data = new Uint8Array(96 * 72 * 4);
+  for (let y = 0; y < 72; y++)
+    for (let x = 0; x < 96; x++)
+      data[4 * (y * 96 + x) + 1] =
+        light + (((x - dx) ** 2 + (y - dy) * 19 + (x - dx) * (y - dy)) % 89);
+  return data;
+}
+const ref = trackPatch(patch(0, 0, 80)).reference;
+const shifted = trackPatch(patch(2, -1, 100), ref);
+assert.deepEqual([shifted.x, shifted.y], [2, -1]);
+assert.ok(shifted.score > 0.9);
+assert.ok(trackPatch(new Uint8Array(96 * 72 * 4), ref).score < 0.65);
+console.log("Tracking checks passed");

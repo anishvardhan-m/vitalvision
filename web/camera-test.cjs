@@ -90,6 +90,8 @@ for (let manualMode of [true, false]) {
       t = i / 30;
       await tick();
     }
+    assert.equal(els["#diagnose"].hidden, false);
+    assert.match(els["#stats"].textContent, /30 fps/);
     assert.equal(els["#bpm"].textContent, 72);
     const before = vm.runInContext("rows.length", env);
     for (const textContent of ["Green", "POS", "CHROM"]) {

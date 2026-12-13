@@ -63,6 +63,8 @@ function draw(data = []) {
 const smooth = stableReading();
 let traces = null;
 function reset(message) {
+  $("#diagnose").hidden = true;
+  $("#stats").textContent = "";
   smooth(null);
   traces = null;
   $("progress").max = 12;
@@ -122,6 +124,11 @@ function update() {
         ? "Collecting signal · " + Math.ceil(12 - elapsed) + "s remaining"
         : "Signal interrupted · Improve lighting or camera speed",
     );
+    if (mode === "Camera" && elapsed > 1) {
+      $("#diagnose").hidden = false;
+      $("#stats").textContent =
+        Math.round((buffer.length - 1) / elapsed) + " fps · Collecting";
+    }
     $("progress").value = Math.min(12, elapsed);
     return;
   }
@@ -175,12 +182,31 @@ function update() {
                 : manual
                   ? "Weak signal · Tap a different forehead area"
                   : "Weak signal · Use Pick area to try your cheek";
+  if (mode === "Camera") {
+    $("#diagnose").hidden = false;
+    $("#stats").textContent =
+      fps +
+      " fps · " +
+      methods.filter((m) => traces[m].bpm).length +
+      "/3 methods passed";
+    if (!candidate && reason === "weak" && elapsed >= 24) {
+      $("#notice").textContent = manual
+        ? "Weak signal · Try the brighter cheek"
+        : "Weak signal · Pick a brighter area";
+    }
+  }
   if (bpm)
     rows.push([
       t.toFixed(2),
       bpm,
       source,
-      manual ? "fixed" : mode === "Camera" ? "face" : "simulated",
+      manual
+        ? region?.ref
+          ? "patch"
+          : "fixed"
+        : mode === "Camera"
+          ? "face"
+          : "simulated",
     ]);
 }
 function finish(message = "Center your face in the frame") {
@@ -189,6 +215,7 @@ function finish(message = "Center your face in the frame") {
   clearInterval(watch);
   received = false;
   ctx.clearRect(0, 0, frame.width, frame.height);
+  sensor.clearRect(0, 0, crop.width, crop.height);
   manual = false;
   region = null;
   video.onclick = null;
@@ -264,8 +291,68 @@ function sample(points, t) {
   previous = { x, y, w, h };
   takeSample(x, y, w, h, t);
 }
+// Keep color measurement independent of the smaller landmark preview.
+const crop = document.createElement("canvas"),
+  sensor = crop.getContext("2d", { willReadFrequently: true });
+function follow(t) {
+  const { x, y } = region;
+  let dx = 0,
+    dy = 0;
+  if (x >= 48 && x <= 432 && y >= 36 && y <= 324) {
+    const patch = ctx.getImageData(
+      Math.round(x) - 48,
+      Math.round(y) - 36,
+      96,
+      72,
+    ).data;
+    if (patch.length === 96 * 72 * 4) {
+      const next = trackPatch(patch, region.ref, region.dx, region.dy);
+      if (
+        next.score < 0.65 ||
+        Math.abs(next.x) >= 14 ||
+        Math.abs(next.y) >= 10
+      ) {
+        region = null;
+        buffer = [];
+        $(".stage").classList.remove("selected");
+        reset("Tracking lost · Tap your forehead again");
+        return;
+      }
+      region.ref = next.reference;
+      dx = region.dx = next.x;
+      dy = region.dy = next.y;
+      $(".stage").style.setProperty(
+        "--x",
+        region.left - dx * region.scaleX + "px",
+      );
+      $(".stage").style.setProperty(
+        "--y",
+        region.top + dy * region.scaleY + "px",
+      );
+      $("#state").textContent = "Area tracking";
+    }
+  }
+  takeSample(x + dx, y + dy, 32, 12, t);
+}
 function takeSample(x, y, w, h, t) {
-  let pixels = ctx.getImageData(x - w / 2, y - h / 2, w, h).data,
+  const sx = video.videoWidth / 480,
+    sy = video.videoHeight / 360;
+  const width = Math.max(1, Math.round(w * sx)),
+    height = Math.max(1, Math.round(h * sy));
+  if (crop.width !== width) crop.width = width;
+  if (crop.height !== height) crop.height = height;
+  sensor.drawImage(
+    video,
+    Math.round((x - w / 2) * sx),
+    Math.round((y - h / 2) * sy),
+    width,
+    height,
+    0,
+    0,
+    width,
+    height,
+  );
+  let pixels = sensor.getImageData(0, 0, width, height).data,
     r = 0,
     g = 0,
     blue = 0;
@@ -307,7 +394,13 @@ async function begin(kind) {
     if (!navigator.mediaDevices?.getUserMedia)
       return finish("Camera needs HTTPS and a supported browser");
     let media = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, facingMode: "user" },
+      video: {
+        width: { ideal: 1280 },
+        height: { ideal: 960 },
+        aspectRatio: { ideal: 4 / 3 },
+        frameRate: { ideal: 30 },
+        facingMode: "user",
+      },
       audio: false,
     });
     if (id !== epoch) {
@@ -355,7 +448,14 @@ async function begin(kind) {
           y =
             360 * (0.5 + (dy - rect.height / 2) / (video.videoHeight * scale));
         if (x < 16 || x > 464 || y < 6 || y > 354) return;
-        region = { x, y };
+        region = {
+          x,
+          y,
+          left: dx,
+          top: dy,
+          scaleX: (video.videoWidth * scale) / 480,
+          scaleY: (video.videoHeight * scale) / 360,
+        };
         buffer = [];
         last = -1;
         reset("Collecting signal");
@@ -415,7 +515,7 @@ async function begin(kind) {
         stamp = frameTime - began;
         if (manual || (stamp > 1 && buffer.length)) received = true;
         if (manual) {
-          if (region) takeSample(region.x, region.y, 32, 12, stamp);
+          if (region) follow(stamp);
         } else {
           try {
             await mesh.send({ image: frame });
@@ -458,7 +558,7 @@ function show(html) {
 $("#monitor").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 $("#about").onclick = $("#info").onclick = () =>
   show(
-    "<h2>How VitalVision works</h2><p>MediaPipe Face Mesh locates your forehead. If automatic tracking is unavailable, tap your forehead to set a fixed area. This mode cannot detect movement or confirm a face is present. VitalVision samples its color over 12 seconds and looks for a repeating pattern between 55 and 150 beats per minute.</p><p>Green uses one channel. CHROM combines normalized colors. POS projects changes away from brightness. The buttons change the waveform only. The first check requires two methods within 5 BPM. If fewer pass, a 24-second check can recover a shared peak. A lower-confidence single method must also have a strong matching peak in both 12-second halves and the current window. Ambiguous splits are withheld. Camera estimates need three consistent updates and use a rolling median of up to five. Agreement cannot rule out shared noise.</p><p>This browser adaptation uses a windowed frequency scan and a peak strength check. It has no clinical validation. Motion, skin visibility and lighting can give false readings. The demo uses a simulated 72 BPM signal.</p><p>Frames stay on your device. Up to ten sessions are kept in memory until refresh. Sessions stop when the tab is hidden or after ten minutes. Stop a session to download it.</p>",
+    "<h2>How VitalVision works</h2><p>MediaPipe Face Mesh locates your forehead. If automatic tracking is unavailable, tap your forehead or cheek. Area tracking follows small shifts in nearby contrast. Near the edge the selection stays fixed. Neither mode of manual selection verifies a face. VitalVision samples its color over 12 seconds and looks for a repeating pattern between 55 and 150 beats per minute.</p><p>Green uses one channel. CHROM combines normalized colors. POS projects changes away from brightness. The buttons change the waveform only. The first check requires two methods within 5 BPM. If fewer pass, a 24-second check can recover a shared peak. A lower-confidence single method must also have a strong matching peak in both 12-second halves and the current window. Ambiguous splits are withheld. Camera estimates need three consistent updates and use a rolling median of up to five. Agreement cannot rule out shared noise.</p><p>This browser adaptation uses a windowed frequency scan and a peak strength check. It has no clinical validation. Motion, skin visibility and lighting can give false readings. The demo uses a simulated 72 BPM signal.</p><p>Frames stay on your device. Save signal CSV downloads up to 26 seconds of time and average color values, which may contain pulse information. It contains no images or audio. Up to ten sessions are kept in memory until refresh. Sessions stop when the tab is hidden or after ten minutes. Stop a session to download it.</p>",
   );
 function sessionCount() {
   $("#sessions").textContent =
@@ -479,6 +579,27 @@ function download({ mode, rows, date }) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+$("#diagnose").onclick = () => {
+  if (mode !== "Camera" || !buffer.length) return;
+  const start = buffer[0][0];
+  const body = buffer
+    .map(([t, r, g, b]) =>
+      [(t - start).toFixed(5), r.toFixed(5), g.toFixed(5), b.toFixed(5)].join(
+        ",",
+      ),
+    )
+    .join("\r\n");
+  const url = URL.createObjectURL(
+    new Blob(["timestamp_s,mean_r,mean_g,mean_b\r\n" + body], {
+      type: "text/csv",
+    }),
+  );
+  const a = document.createElement("a");
+  a.download = "VitalVision-signal.csv";
+  a.href = url;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+};
 function sessions() {
   show(
     "<h2>Sessions</h2><p>The last 10 sessions with estimates stay in this tab until refresh. Download a CSV to keep a copy.</p>" +

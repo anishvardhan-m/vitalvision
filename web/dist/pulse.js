@@ -31,6 +31,15 @@ function analyze(samples, method, seconds = 12) {
     if (gap > 0.35 || gap <= 0) return null;
     rgb.push([1, 2, 3].map((k) => a[k] + ((b[k] - a[k]) * (t - a[0])) / gap));
   }
+  // Remove slow exposure drift and sensor noise before estimating projection weights.
+  // Zero-phase forward/backward biquads with reflected boundaries.
+  for (let k = 0; k < 3; k++) {
+    const channel = rgb.map((row) => row[k]);
+    const base = channel.reduce((a, b) => a + b, 0) / n;
+    if (base < 10 || base > 249) return null;
+    const filtered = bandpass(channel.map((x) => x - base));
+    rgb.forEach((row, i) => (row[k] = base + filtered[i]));
+  }
   let pulse = Array(n).fill(0),
     mean = (x) => x.reduce((a, b) => a + b, 0) / x.length;
   for (let i = 0; i <= n - 48; i += 1) {
@@ -183,3 +192,78 @@ function resolvePulse(samples, traces) {
   return { reason: long.filter(Number.isFinite).length > 1 ? "split" : "weak" };
 }
 if (typeof module !== "undefined") module.exports.resolvePulse = resolvePulse;
+
+function bandpass(values) {
+  const edge = 60;
+  let data = [
+    ...values.slice(1, edge + 1).reverse(),
+    ...values,
+    ...values.slice(-edge - 1, -1).reverse(),
+  ];
+  for (const [hz, sign] of [
+    [0.68, -1],
+    [3.2, 1],
+  ]) {
+    const w = (2 * Math.PI * hz) / 30,
+      c = Math.cos(w),
+      alpha = Math.sin(w) / Math.SQRT2;
+    const b = (1 - sign * c) / (2 * (1 + alpha)),
+      a1 = (-2 * c) / (1 + alpha),
+      a2 = (1 - alpha) / (1 + alpha);
+    for (let pass = 0; pass < 2; pass++) {
+      let x1 = 0,
+        x2 = 0,
+        y1 = 0,
+        y2 = 0;
+      data = data
+        .map((x) => {
+          const y = b * (x + 2 * sign * x1 + x2) - a1 * y1 - a2 * y2;
+          x2 = x1;
+          x1 = x;
+          y2 = y1;
+          y1 = y;
+          return y;
+        })
+        .reverse();
+    }
+  }
+  return data.slice(edge, -edge);
+}
+// Track the surrounding contrast pattern without storing the camera frame.
+function trackPatch(pixels, reference, dx = 0, dy = 0) {
+  const center = (x, y) => 4 * ((36 + y) * 96 + 48 + x) + 1;
+  function pattern(x, y) {
+    const p = [];
+    for (let j = -24; j <= 24; j += 4)
+      for (let i = -32; i <= 32; i += 4) p.push(pixels[center(x + i, y + j)]);
+    const avg = p.reduce((a, b) => a + b, 0) / p.length;
+    return p.map((v) => v - avg);
+  }
+  if (!reference) {
+    const p = pattern(0, 0);
+    return { reference: p, x: 0, y: 0, score: 1 };
+  }
+  const power = reference.reduce((sum, x) => sum + x * x, 0);
+  if (power < reference.length * 16) return { reference, x: 0, y: 0, score: 0 };
+  let best = { reference, x: dx, y: dy, score: -1 };
+  for (let y = Math.max(-10, dy - 3); y <= Math.min(10, dy + 3); y++)
+    for (let x = Math.max(-14, dx - 3); x <= Math.min(14, dx + 3); x++) {
+      let dot = 0,
+        sq = 0,
+        sum = 0,
+        k = 0;
+      for (let j = -24; j <= 24; j += 4)
+        for (let i = -32; i <= 32; i += 4) {
+          const v = pixels[center(x + i, y + j)];
+          dot += v * reference[k++];
+          sq += v * v;
+          sum += v;
+        }
+      const score =
+        dot / Math.sqrt(power * Math.max(1, sq - (sum * sum) / k)) -
+        0.001 * ((x - dx) ** 2 + (y - dy) ** 2);
+      if (score > best.score) best = { reference, x, y, score };
+    }
+  return best;
+}
+if (typeof module !== "undefined") module.exports.trackPatch = trackPatch;

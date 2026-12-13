@@ -25,3 +25,9 @@ Green, CHROM and POS share a 12-second input. The main value requires an unambig
 ### Longer acquisition
 
 When fewer than two methods pass, the monitor retains up to 26 seconds of samples and retries over 24 seconds. It can report a lower-confidence single method only when that method is the sole accepted one in both windows and its full peak passes stricter dominance and two separate half-window checks. Conflicting pairs remain suppressed. CSV method values distinguish consensus, extended and single-method results. These thresholds are experimental. Repeating lighting artifacts can also produce strong peaks. The manual selection control supports a fixed forehead or upper cheek region until the camera is stopped.
+
+### Camera capture and diagnostics
+
+Native video crops preserve finer color variation than the 480×360 tracking canvas. The camera requests 1280×960 at 30 fps when available. Manual area tracking uses a local green-channel contrast template to follow small translations. Low contrast, excessive drift or a poor match requires reselection. Selections near frame boundaries stay fixed. A zero-phase 0.68–3.2 Hz filter suppresses drift and high-frequency noise before projection. Waveform amplitude is autoscaled and cannot establish pulse presence.
+
+During capture, Save signal CSV explicitly downloads up to 26 seconds of elapsed timestamps and averaged RGB samples in the Python pipeline's signal format. It works without an accepted estimate. No frames, audio or landmarks are exported. Treat these files as sensitive, and keep recordings and diagnostic exports out of Git.

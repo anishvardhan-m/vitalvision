@@ -68,7 +68,7 @@
           </div>
           <div class="value"><b id="bpm" aria-live="polite">––</b> BPM</div>
           <div class="row">
-            <label>Pulse waveform</label><span class="legend">rPPG</span>
+            <label>Filtered signal</label><span class="legend">rPPG</span>
           </div>
           <canvas
             aria-label="Eight seconds of relative pulse amplitude"
@@ -78,6 +78,16 @@
           <div class="row ticks">
             <span>−8.8s</span><span>−6.8s</span><span>−4.8s</span
             ><span>−2.8s</span><span>−0.8s</span>
+          </div>
+          <div class="row diagnostics">
+            <span id="stats"></span
+            ><button
+              id="diagnose"
+              hidden
+              title="Download time and average RGB values only"
+            >
+              Save signal CSV ↓
+            </button>
           </div>
         </section>
         <section class="panel method">
