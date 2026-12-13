@@ -1,0 +1,19 @@
+name: Browser monitor
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node test.cjs
+      - run: node camera-test.cjs
+      - run: bash setup.sh
+      - run: test -s dist/mesh/face_mesh_solution_packed_assets.data

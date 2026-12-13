@@ -1,26 +1,130 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VitalVision · Pulse monitor</title>
-<link rel="stylesheet" href="style.css">
-<header><nav><strong><i data-i="pulse"></i>VitalVision</strong><button id="monitor" class="on">Monitor</button><button id="sessions">Sessions</button><button id="about">How it works</button><a href="https://github.com/anishvardhan-m/vitalvision" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
-<main><section class="intro"><div><h1>Pulse monitor</h1>Estimate your heart rate using your camera.</div><span><i data-i="lock"></i>Processed on this device</span></section>
-<div class="grid">
-<section class="panel preview">
-<div class="stage">
-<video muted playsinline></video>
-<div class="scan"><img src="head.svg" alt=""><div class="laser"></div></div>
-<div class="bar"><span id="state">Camera off</span><time>00:00</time></div>
-<div id="notice" role="status">Center your face in the frame</div></div>
-<div class="actions"><button id="start"><i data-i="cam"></i>Start camera</button><button id="demo"><i data-i="play"></i>Try demo</button></div></section>
-<div class="side">
-<section class="panel metric"><div class="row"><h2><i data-i="heart"></i>Heart rate</h2><small id="quality">No signal</small></div>
-<div class="value"><b id="bpm">––</b> BPM</div>
-<div class="row"><label>Pulse waveform</label><span class="legend">rPPG</span></div>
-<canvas height="240" width="960"></canvas>
-<div class="row ticks"><span>−8s</span><span>−6s</span><span>−4s</span><span>−2s</span><span>Now</span></div></section>
-<section class="panel method"><div class="row"><h2>Detection method</h2><button id="info" aria-label="About methods">ⓘ</button></div><div class="choices"><button>Green</button><button class="on">CHROM</button><button>POS</button></div><div id="description"></div></section>
-</div></div>
-<section class="tips"><div><i data-i="sun"></i><div><h2>Use even lighting</h2>Face a soft light source.</div></div><div><i data-i="face"></i><div><h2>Stay still</h2>Keep your forehead visible.</div></div><div><i data-i="clock"></i><div><h2>Allow 12 seconds</h2>Wait for a steady signal.</div></div></section>
-<footer>Experimental estimates only · For educational use only · 55–150 BPM <a href="mesh/LICENSE.txt">MediaPipe · Apache 2.0</a></footer>
-</main>
-<dialog><form method="dialog"><button aria-label="Close">×</button></form><article></article></dialog>
-<script src="mesh/face_mesh.js"></script><script src="pulse.js"></script><script src="app.js"></script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <meta name="referrer" content="no-referrer" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+  /><title>VitalVision · Pulse monitor</title>
+  <link rel="stylesheet" href="style.css" />
+  <header>
+    <nav>
+      <strong><i data-i="pulse"></i>VitalVision</strong
+      ><button id="monitor" class="on">Monitor</button
+      ><button id="sessions">Sessions</button
+      ><button id="about">How it works</button
+      ><a
+        href="https://github.com/anishvardhan-m/vitalvision"
+        target="_blank"
+        rel="noopener"
+        >GitHub ↗</a
+      >
+    </nav>
+  </header>
+  <main>
+    <section class="intro">
+      <div>
+        <h1>Pulse monitor</h1>
+        Contactless heart rate estimates from your camera.
+      </div>
+      <span><i data-i="lock"></i>Processed on this device</span>
+    </section>
+    <div class="grid">
+      <section class="panel preview">
+        <div class="stage">
+          <video
+            muted
+            playsinline
+            disablepictureinpicture
+            aria-label="Camera preview"
+          ></video>
+          <div class="scan">
+            <img src="head.svg" alt="" />
+            <div class="laser"></div>
+          </div>
+          <div class="bar">
+            <span id="state">Camera off</span><time>00:00</time>
+          </div>
+          <div id="notice" role="status">Center your face in the frame</div>
+          <progress
+            aria-label="Signal collection"
+            max="12"
+            value="0"
+          ></progress>
+        </div>
+        <div class="actions">
+          <button id="start"><i data-i="cam"></i>Start camera</button
+          ><button id="demo"><i data-i="play"></i>Try demo</button>
+        </div>
+      </section>
+      <div class="side">
+        <section class="panel metric">
+          <div class="row">
+            <h2><i data-i="heart"></i>Heart rate</h2>
+            <small id="quality">No signal</small>
+          </div>
+          <div class="value"><b id="bpm" aria-live="polite">––</b> BPM</div>
+          <div class="row">
+            <label>Pulse waveform</label><span class="legend">rPPG</span>
+          </div>
+          <canvas
+            aria-label="Eight seconds of relative pulse amplitude"
+            height="240"
+            width="960"
+          ></canvas>
+          <div class="row ticks">
+            <span>−8.8s</span><span>−6.8s</span><span>−4.8s</span
+            ><span>−2.8s</span><span>−0.8s</span>
+          </div>
+        </section>
+        <section class="panel method">
+          <div class="row">
+            <h2>Detection method</h2>
+            <button id="info" aria-label="About methods">ⓘ</button>
+          </div>
+          <div class="choices">
+            <button>Green</button><button class="on">CHROM</button
+            ><button>POS</button>
+          </div>
+          <div id="description"></div>
+        </section>
+      </div>
+    </div>
+    <section class="tips">
+      <div>
+        <i data-i="sun"></i>
+        <div>
+          <h2>Use even lighting</h2>
+          Face a soft light source.
+        </div>
+      </div>
+      <div>
+        <i data-i="face"></i>
+        <div>
+          <h2>Stay still</h2>
+          Keep your forehead visible.
+        </div>
+      </div>
+      <div>
+        <i data-i="clock"></i>
+        <div>
+          <h2>Allow 12 seconds</h2>
+          Wait for a steady signal.
+        </div>
+      </div>
+    </section>
+    <footer>
+      Research prototype · 55–150 BPM · Unsuitable for medical decisions
+      <a href="mesh/LICENSE.txt">MediaPipe · Apache 2.0</a>
+    </footer>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <form method="dialog"><button aria-label="Close">×</button></form>
+    <article></article>
+  </dialog>
+  <script src="mesh/face_mesh.js"></script>
+  <script src="pulse.js"></script>
+  <script src="app.js"></script>
+</html>
