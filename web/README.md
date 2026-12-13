@@ -17,3 +17,7 @@ A full 12-second window must contain at least 120 samples. The strongest peak mu
 Camera use requires HTTPS or localhost, user consent, and a browser that permits video. Automatic detection needs WebGL2. If unavailable, tap the forehead to select a fixed region. Moving or resizing requires repositioning. Hide the tab or press Stop to release the camera. Only ten sessions remain in memory. Each ends after ten minutes. Downloaded CSVs contain sensitive estimates and remain on the device.
 
 Before broader release, test on Safari, Chrome and mobile hardware with a physical camera. Check camera rejection, delayed permission, unplugging, multiple faces, low light and moving subjects. Compare simultaneous readings with an independent reference across varied devices, skin tones and lighting. Report error and reading availability together. Do not extrapolate Python results to the web app.
+
+## Displayed estimate
+
+Green, CHROM and POS share a 12-second input. The main value requires an unambiguous pair within 5 BPM or the median of three within 5 BPM. Camera mode waits for three consecutive estimates with a spread of at most 6 BPM, then shows the median of up to five updates. Losing agreement clears the history. These overlapping windows are correlated, and shared interference can pass all checks. Waveform selection cannot change the displayed estimate or add CSV rows. The preloaded demo skips the initial stability delay.

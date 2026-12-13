@@ -59,3 +59,28 @@ for (const method of ["Green", "CHROM", "POS"]) {
   assert.equal(analyze(clean, method), null);
 }
 console.log("21 additional robustness checks passed");
+const { agree, stableReading } = require("./dist/pulse.js");
+for (const [inputs, expected] of [
+  [[72, 73, 115], 73],
+  [[115, 73, 72], 73],
+  [[null, 71, 73], 72],
+  [[72, 90, 130], null],
+  [[70, 74, 78], null],
+  [[72, null, null], null],
+  [[72, 70, 74], 72],
+])
+  assert.equal(agree(inputs), expected);
+const smooth = stableReading();
+assert.deepEqual([72, 73, 72, 74, 73, 110, 111, 112, null, 72].map(smooth), [
+  null,
+  null,
+  72,
+  73,
+  73,
+  null,
+  null,
+  111,
+  null,
+  null,
+]);
+console.log("Consensus and stability checks passed");

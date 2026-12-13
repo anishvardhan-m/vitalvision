@@ -91,6 +91,12 @@ for (let manualMode of [true, false]) {
       await tick();
     }
     assert.equal(els["#bpm"].textContent, 72);
+    const before = vm.runInContext("rows.length", env);
+    for (const textContent of ["Green", "POS", "CHROM"]) {
+      env.select({ textContent });
+      assert.equal(els["#bpm"].textContent, 72);
+      assert.equal(vm.runInContext("rows.length", env), before);
+    }
     if (manualMode) {
       env.window.onresize();
       assert.match(els["#notice"].textContent, /resized/);

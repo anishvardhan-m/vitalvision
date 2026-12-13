@@ -106,3 +106,35 @@ function synthetic(t) {
   ];
 }
 if (typeof module !== "undefined") module.exports = { analyze, synthetic };
+
+// Reject ambiguous splits, e.g. 70, 74, 78 has two equally plausible pairs.
+function agree(values) {
+  const v = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (v.length < 2) return null;
+  if (v.length === 3 && v[2] - v[0] <= 5) return v[1];
+  const pairs = v
+    .slice(1)
+    .flatMap((x, i) => (x - v[i] <= 5 ? [Math.round((x + v[i]) / 2)] : []));
+  return pairs.length === 1 ? pairs[0] : null;
+}
+function stableReading() {
+  let recent = [];
+  return (value) => {
+    if (!Number.isFinite(value)) {
+      recent = [];
+      return null;
+    }
+    if (recent.some((x) => Math.abs(x - value) > 6)) recent = [];
+    recent.push(value);
+    if (recent.length > 5) recent.shift();
+    if (recent.length < 3) return null;
+    const sorted = [...recent].sort((a, b) => a - b);
+    return Math.round(
+      (sorted[Math.floor((sorted.length - 1) / 2)] +
+        sorted[Math.floor(sorted.length / 2)]) /
+        2,
+    );
+  };
+}
+if (typeof module !== "undefined")
+  Object.assign(module.exports, { agree, stableReading });

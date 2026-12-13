@@ -60,7 +60,11 @@ function draw(data = []) {
     plot.lineTo((i * 960) / 239, 120 - ((p[i] || 0) * 99) / max);
   plot.stroke();
 }
+const smooth = stableReading();
+let traces = null;
 function reset(message) {
+  smooth(null);
+  traces = null;
   $("progress").value = 0;
   $("#bpm").textContent = "––";
   $("#quality").textContent = "No signal";
@@ -80,10 +84,7 @@ function select(b) {
     CHROM: "Combines color channels to reduce lighting noise.",
     POS: "Separates pulse changes from skin brightness.",
   }[method];
-  if (mode) {
-    last = -1;
-    update();
-  }
+  if (traces) draw(traces[method].pulse);
 }
 document
   .querySelectorAll(".choices button")
@@ -110,7 +111,9 @@ function update() {
   }
   if (t - last < 0.45) return;
   last = t;
-  let result = analyze(buffer, method);
+  const methods = ["Green", "CHROM", "POS"];
+  traces = Object.fromEntries(methods.map((m) => [m, analyze(buffer, m)]));
+  let result = traces[method];
   const elapsed = buffer.at(-1)[0] - buffer[0][0];
   if (!result) {
     reset(
@@ -121,28 +124,34 @@ function update() {
     $("progress").value = Math.min(12, elapsed);
     return;
   }
+  const candidate = agree(methods.map((m) => traces[m]?.bpm));
+  const bpm = mode === "Demo" ? candidate : smooth(candidate);
   $("progress").value = 12;
   draw(result.pulse);
-  $("#bpm").textContent = result.bpm || "––";
+  $("#bpm").textContent = bpm || "––";
   $("#quality").textContent =
     mode === "Demo"
       ? "Synthetic"
-      : result.bpm
-        ? "Signal detected"
-        : "Weak signal";
+      : bpm
+        ? "Methods agree"
+        : candidate
+          ? "Confirming…"
+          : "Uncertain";
   $("#notice").textContent =
     mode === "Demo"
       ? "Synthetic demo · Camera off"
-      : result.bpm
+      : bpm
         ? manual
           ? "Fixed area · Tap to reposition"
           : "Tracking forehead"
-        : "Stay still and check lighting";
-  if (result.bpm)
+        : candidate
+          ? "Checking consecutive readings…"
+          : "No agreement · Stay still in even light";
+  if (bpm)
     rows.push([
       t.toFixed(2),
-      result.bpm,
-      method.toLowerCase(),
+      bpm,
+      "consensus",
       manual ? "fixed" : mode === "Camera" ? "face" : "simulated",
     ]);
 }
@@ -407,7 +416,7 @@ function show(html) {
 $("#monitor").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 $("#about").onclick = $("#info").onclick = () =>
   show(
-    "<h2>How VitalVision works</h2><p>MediaPipe Face Mesh locates your forehead. If automatic tracking is unavailable, tap your forehead to set a fixed area. This mode cannot detect movement or confirm a face is present. VitalVision samples its color over 12 seconds and looks for a repeating pattern between 55 and 150 beats per minute.</p><p>Green uses one channel. CHROM combines normalized colors. POS projects changes away from brightness. Switch methods during a session to compare estimates.</p><p>This browser adaptation uses a windowed frequency scan and a peak strength check. It has no clinical validation. Motion, skin visibility and lighting can give false readings. The demo uses a simulated 72 BPM signal.</p><p>Frames stay on your device. Up to ten sessions are kept in memory until refresh. Sessions stop when the tab is hidden or after ten minutes. Stop a session to download it.</p>",
+    "<h2>How VitalVision works</h2><p>MediaPipe Face Mesh locates your forehead. If automatic tracking is unavailable, tap your forehead to set a fixed area. This mode cannot detect movement or confirm a face is present. VitalVision samples its color over 12 seconds and looks for a repeating pattern between 55 and 150 beats per minute.</p><p>Green uses one channel. CHROM combines normalized colors. POS projects changes away from brightness. The buttons change the waveform only. BPM requires at least two methods within 5 BPM. Ambiguous splits are withheld. Camera estimates need three consistent updates and use a rolling median of up to five. Agreement cannot rule out shared noise.</p><p>This browser adaptation uses a windowed frequency scan and a peak strength check. It has no clinical validation. Motion, skin visibility and lighting can give false readings. The demo uses a simulated 72 BPM signal.</p><p>Frames stay on your device. Up to ten sessions are kept in memory until refresh. Sessions stop when the tab is hidden or after ten minutes. Stop a session to download it.</p>",
   );
 function sessionCount() {
   $("#sessions").textContent =
