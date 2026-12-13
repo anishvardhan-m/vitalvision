@@ -21,3 +21,7 @@ Before broader release, test on Safari, Chrome and mobile hardware with a physic
 ## Displayed estimate
 
 Green, CHROM and POS share a 12-second input. The main value requires an unambiguous pair within 5 BPM or the median of three within 5 BPM. Camera mode waits for three consecutive estimates with a spread of at most 6 BPM, then shows the median of up to five updates. Losing agreement clears the history. These overlapping windows are correlated, and shared interference can pass all checks. Waveform selection cannot change the displayed estimate or add CSV rows. The preloaded demo skips the initial stability delay.
+
+### Longer acquisition
+
+When fewer than two methods pass, the monitor retains up to 26 seconds of samples and retries over 24 seconds. It can report a lower-confidence single method only when that method is the sole accepted one in both windows and its full peak passes stricter dominance and two separate half-window checks. Conflicting pairs remain suppressed. CSV method values distinguish consensus, extended and single-method results. These thresholds are experimental. Repeating lighting artifacts can also produce strong peaks. The manual selection control supports a fixed forehead or upper cheek region until the camera is stopped.

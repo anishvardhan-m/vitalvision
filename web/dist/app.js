@@ -65,6 +65,7 @@ let traces = null;
 function reset(message) {
   smooth(null);
   traces = null;
+  $("progress").max = 12;
   $("progress").value = 0;
   $("#bpm").textContent = "––";
   $("#quality").textContent = "No signal";
@@ -103,7 +104,7 @@ function update() {
       buffer.push(synthetic(buffer.at(-1)[0] + 1 / 30));
   }
   if (!buffer.length) return;
-  while (buffer.length && buffer[0][0] < t - 14) buffer.shift();
+  while (buffer.length && buffer[0][0] < t - 26) buffer.shift();
   if (!buffer.length || t - buffer.at(-1)[0] > 0.5) {
     buffer = [];
     reset("Tracking interrupted");
@@ -124,34 +125,61 @@ function update() {
     $("progress").value = Math.min(12, elapsed);
     return;
   }
-  const candidate = agree(methods.map((m) => traces[m]?.bpm));
+  const { value: candidate, source, reason } = resolvePulse(buffer, traces);
+  const fps = Math.round((buffer.length - 1) / elapsed);
+  const extended =
+    reason === "collect" ||
+    source === "extended" ||
+    source?.startsWith("single");
+  const single = source?.startsWith("single");
+
   const bpm = mode === "Demo" ? candidate : smooth(candidate);
-  $("progress").value = 12;
+  $("progress").max = extended ? 24 : 12;
+  $("progress").value =
+    reason === "collect" ? Math.min(elapsed, 24) : $("progress").max;
   draw(result.pulse);
   $("#bpm").textContent = bpm || "––";
   $("#quality").textContent =
     mode === "Demo"
       ? "Synthetic"
       : bpm
-        ? "Methods agree"
+        ? single
+          ? "Single method"
+          : source === "extended"
+            ? "24s agreement"
+            : "Methods agree"
         : candidate
           ? "Confirming…"
-          : "Uncertain";
+          : reason === "collect"
+            ? "Checking 24s"
+            : reason === "split"
+              ? "Conflicting peaks"
+              : "Weak signal";
   $("#notice").textContent =
     mode === "Demo"
       ? "Synthetic demo · Camera off"
       : bpm
-        ? manual
-          ? "Fixed area · Tap to reposition"
-          : "Tracking forehead"
+        ? single
+          ? "Lower confidence · " + source.slice(7).toUpperCase() + " only"
+          : manual
+            ? "Fixed area · Tap to reposition"
+            : "Tracking forehead"
         : candidate
           ? "Checking consecutive readings…"
-          : "No agreement · Stay still in even light";
+          : reason === "collect"
+            ? "Checking a longer sample · " + Math.ceil(24 - elapsed) + "s left"
+            : reason === "split"
+              ? "Methods disagree · Try steady daylight"
+              : fps < 14
+                ? "Low frame rate · Close other camera apps"
+                : manual
+                  ? "Weak signal · Tap a different forehead area"
+                  : "Weak signal · Use Pick area to try your cheek";
   if (bpm)
     rows.push([
       t.toFixed(2),
       bpm,
-      "consensus",
+      source,
       manual ? "fixed" : mode === "Camera" ? "face" : "simulated",
     ]);
 }
@@ -164,6 +192,8 @@ function finish(message = "Center your face in the frame") {
   manual = false;
   region = null;
   video.onclick = null;
+  $("#area").hidden = true;
+  $("#area").onclick = null;
   $(".stage").classList.remove("manual", "selected");
   stream?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
@@ -202,7 +232,7 @@ function sample(points, t) {
     reset("No face detected · Look at the camera");
     return;
   }
-  const a = points[10],
+  let a = points[10],
     b = points[9],
     w = Math.abs(points[297].x - points[67].x) * 480 * 0.55,
     h = (b.y - a.y) * 360 * 0.5;
@@ -224,7 +254,14 @@ function sample(points, t) {
     buffer = [];
     reset("Hold still to resume");
   }
-  previous = { x, y };
+  // Reduce one-pixel jumps at the sampling edges from landmark jitter.
+  if (previous && buffer.length) {
+    x = previous.x * 0.65 + x * 0.35;
+    y = previous.y * 0.65 + y * 0.35;
+    w = previous.w * 0.65 + w * 0.35;
+    h = previous.h * 0.65 + h * 0.35;
+  }
+  previous = { x, y, w, h };
   takeSample(x, y, w, h, t);
 }
 function takeSample(x, y, w, h, t) {
@@ -299,11 +336,12 @@ async function begin(kind) {
     reset("Loading face tracker…");
     let stamp, mesh;
     function fixed() {
+      $("#area").hidden = true;
       manual = true;
       buffer = [];
       $(".stage").classList.add("manual");
       $("#state").textContent = "Manual area";
-      reset("Tap your forehead in the video and hold still");
+      reset("Tap your forehead or upper cheek");
       video.onclick = (e) => {
         let rect = video.getBoundingClientRect(),
           scale = Math.max(
@@ -341,6 +379,10 @@ async function begin(kind) {
       document.createElement("canvas").getContext("webgl2") &&
       window.FaceMesh
     ) {
+      $("#area").hidden = false;
+      $("#area").onclick = () => {
+        if (id === epoch) fixed();
+      };
       mesh = tracker = new FaceMesh({ locateFile: (f) => "mesh/" + f });
       mesh.setOptions({
         maxNumFaces: 2,
@@ -416,7 +458,7 @@ function show(html) {
 $("#monitor").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
 $("#about").onclick = $("#info").onclick = () =>
   show(
-    "<h2>How VitalVision works</h2><p>MediaPipe Face Mesh locates your forehead. If automatic tracking is unavailable, tap your forehead to set a fixed area. This mode cannot detect movement or confirm a face is present. VitalVision samples its color over 12 seconds and looks for a repeating pattern between 55 and 150 beats per minute.</p><p>Green uses one channel. CHROM combines normalized colors. POS projects changes away from brightness. The buttons change the waveform only. BPM requires at least two methods within 5 BPM. Ambiguous splits are withheld. Camera estimates need three consistent updates and use a rolling median of up to five. Agreement cannot rule out shared noise.</p><p>This browser adaptation uses a windowed frequency scan and a peak strength check. It has no clinical validation. Motion, skin visibility and lighting can give false readings. The demo uses a simulated 72 BPM signal.</p><p>Frames stay on your device. Up to ten sessions are kept in memory until refresh. Sessions stop when the tab is hidden or after ten minutes. Stop a session to download it.</p>",
+    "<h2>How VitalVision works</h2><p>MediaPipe Face Mesh locates your forehead. If automatic tracking is unavailable, tap your forehead to set a fixed area. This mode cannot detect movement or confirm a face is present. VitalVision samples its color over 12 seconds and looks for a repeating pattern between 55 and 150 beats per minute.</p><p>Green uses one channel. CHROM combines normalized colors. POS projects changes away from brightness. The buttons change the waveform only. The first check requires two methods within 5 BPM. If fewer pass, a 24-second check can recover a shared peak. A lower-confidence single method must also have a strong matching peak in both 12-second halves and the current window. Ambiguous splits are withheld. Camera estimates need three consistent updates and use a rolling median of up to five. Agreement cannot rule out shared noise.</p><p>This browser adaptation uses a windowed frequency scan and a peak strength check. It has no clinical validation. Motion, skin visibility and lighting can give false readings. The demo uses a simulated 72 BPM signal.</p><p>Frames stay on your device. Up to ten sessions are kept in memory until refresh. Sessions stop when the tab is hidden or after ten minutes. Stop a session to download it.</p>",
   );
 function sessionCount() {
   $("#sessions").textContent =
@@ -490,6 +532,6 @@ window.onresize = () => {
     region = null;
     buffer = [];
     $(".stage").classList.remove("selected");
-    reset("View resized · Tap your forehead again");
+    reset("View resized · Tap the sampling area again");
   }
 };

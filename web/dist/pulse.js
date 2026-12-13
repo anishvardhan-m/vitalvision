@@ -1,4 +1,4 @@
-function analyze(samples, method) {
+function analyze(samples, method, seconds = 12) {
   if (
     !Array.isArray(samples) ||
     samples.length < 2 ||
@@ -14,11 +14,12 @@ function analyze(samples, method) {
     )
   )
     return null;
-  const n = 360,
+  const n = seconds * 30,
     start = samples.at(-1)[0] - (n - 1) / 30;
   if (samples[0][0] > start) return null;
   // Resampling cannot recover detail from a very slow or stalled camera.
-  if (samples.filter((row) => row[0] >= start).length < 120) return null;
+  if (samples.filter((row) => row[0] >= start).length < seconds * 10)
+    return null;
   let j = 1,
     rgb = [];
   for (let i = 0; i < n; i++) {
@@ -52,8 +53,8 @@ function analyze(samples, method) {
   }
   // Check temporal consistency as well as the full-window peak.
   const full = scan(pulse),
-    first = scan(pulse.slice(0, 210)),
-    second = scan(pulse.slice(-210));
+    first = scan(pulse.slice(0, seconds === 12 ? 210 : 360)),
+    second = scan(pulse.slice(seconds === 12 ? -210 : -360));
   const steady =
     Math.abs(first.rate - second.rate) <= 9 &&
     Math.abs(first.rate - full.rate) <= 8 &&
@@ -63,7 +64,22 @@ function analyze(samples, method) {
     full.peak > 0.0001 &&
     full.ratio >= 10 &&
     full.runnerUp < full.peak * 0.55;
-  return { bpm: valid ? full.rate : null, ratio: full.ratio, pulse };
+  return {
+    bpm: valid ? full.rate : null,
+    ratio: full.ratio,
+    pulse,
+    repeated:
+      valid &&
+      full.ratio >= 20 &&
+      [first, second].every(
+        (part) =>
+          part.peak > 0.0001 &&
+          part.ratio >= 10 &&
+          part.runnerUp < part.peak * 0.55 &&
+          Math.abs(part.rate - full.rate) <= 3,
+      ) &&
+      Math.abs(first.rate - second.rate) <= 4,
+  };
 }
 // Use a Hann window and a recurrence for each 1 BPM frequency bin.
 function scan(signal) {
@@ -138,3 +154,32 @@ function stableReading() {
 }
 if (typeof module !== "undefined")
   Object.assign(module.exports, { agree, stableReading });
+
+// Extend only when the short window has insufficient evidence, never to break a disagreement.
+function resolvePulse(samples, traces) {
+  const methods = Object.keys(traces);
+  const rates = methods.map((m) => traces[m]?.bpm);
+  const accepted = rates.filter(Number.isFinite);
+  const consensus = agree(rates);
+  if (consensus) return { value: consensus, source: "consensus" };
+  if (accepted.length > 1) return { reason: "split" };
+  if (samples.at(-1)[0] - samples[0][0] < 24) return { reason: "collect" };
+  const extended = methods.map((m) => analyze(samples, m, 24));
+  const long = extended.map((r) => r?.bpm);
+  const combined = agree(long);
+  if (combined && (!accepted.length || Math.abs(combined - accepted[0]) <= 5))
+    return { value: combined, source: "extended" };
+  const index = rates.findIndex(Number.isFinite);
+  if (
+    index >= 0 &&
+    long.filter(Number.isFinite).length === 1 &&
+    extended[index]?.repeated &&
+    Math.abs(long[index] - rates[index]) <= 3
+  )
+    return {
+      value: long[index],
+      source: "single-" + methods[index].toLowerCase(),
+    };
+  return { reason: long.filter(Number.isFinite).length > 1 ? "split" : "weak" };
+}
+if (typeof module !== "undefined") module.exports.resolvePulse = resolvePulse;

@@ -643,3 +643,14 @@ a:focus-visible {
     transition: none !important;
   }
 }
+#area[hidden] {
+  display: none;
+}
+#area {
+  pointer-events: auto;
+  background: #123b35;
+  color: #abffdf;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+}
